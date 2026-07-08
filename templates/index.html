@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Perfect Music Downloader</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="background-anim"></div>
+    <div class="glass-container">
+        <header>
+            <h1>Music Downloader</h1>
+            <p>100% идеальные метаданные. Никакого мусора.</p>
+        </header>
+        
+        <main>
+            <div class="search-section">
+                <input type="text" id="searchInput" placeholder="Введите имя исполнителя (например, GONE.Fludd)" autocomplete="off">
+                <button id="searchBtn">
+                    <span id="searchBtnText">Найти</span>
+                    <div id="searchSpinner" class="spinner hidden"></div>
+                </button>
+            </div>
+            
+            <div id="searchResults" class="results-container hidden"></div>
+            
+            <div id="albumsSection" class="albums-section hidden">
+                <div class="albums-header">
+                    <h3>Выберите, что скачать:</h3>
+                    <button id="backToSearchBtn" class="secondary-btn">Назад к поиску</button>
+                </div>
+                <button id="downloadAllBtn" class="download-all-btn">
+                    <span class="btn-title">Скачать все треки артиста</span>
+                    <span class="btn-desc">(Полная дискография со всеми синглами)</span>
+                </button>
+                <div class="albums-grid" id="albumsGrid"></div>
+            </div>
+            
+            <div id="processSection" class="process-section hidden">
+                <div class="progress-info">
+                    <h3>Процесс работы</h3>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <button id="stopBtn" class="stop-btn hidden">Отменить</button>
+                        <div class="status-pulse" id="statusIndicator"></div>
+                    </div>
+                </div>
+                <div class="console" id="consoleOutput"></div>
+                <div class="action-container">
+                    <a id="downloadBtn" class="download-btn hidden" href="#" download>Скачать ZIP Архив</a>
+                </div>
+            </div>
+        </main>
+    </div>
+    <script src="/static/app.js"></script>
+</body>
+</html>
