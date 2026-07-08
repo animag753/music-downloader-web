@@ -125,7 +125,11 @@ def download_artist_pipeline(artist_url, pages=3, album_url=None, album_name=Non
                 filepath = os.path.join(save_dir, f"{safe_title}.mp3")
                 
                 if album_name:
-                    safe_title_lower = safe_title.lower()
+                    if " - " in track_name:
+                        _, clean_title = track_name.split(" - ", 1)
+                    else:
+                        clean_title = track_name
+                    safe_title_lower = "".join(c for c in clean_title if c.isalnum() or c in " .-_()").strip().lower()
                     track_to_album[safe_title_lower] = album_name
                 
                 if not os.path.exists(filepath):
