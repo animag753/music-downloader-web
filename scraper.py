@@ -17,7 +17,29 @@ def normalize_text(text):
     text = re.sub(r'[^a-zA-Zа-яА-Я0-9]', '', text).lower()
     return text
 
+def cleanup_old_cache():
+    # Удаляем старые папки загрузок
+    for item in os.listdir('.'):
+        if item.startswith("Downloads_") and os.path.isdir(item):
+            try:
+                shutil.rmtree(item, ignore_errors=True)
+            except:
+                pass
+                
+    # Удаляем старые zip архивы
+    static_dir = "static"
+    if os.path.exists(static_dir):
+        for item in os.listdir(static_dir):
+            if item.endswith(".zip"):
+                try:
+                    os.remove(os.path.join(static_dir, item))
+                except:
+                    pass
+
 def download_artist_pipeline(artist_url, pages=3, album_url=None, album_name=None, task_id=None):
+    yield "data: Очистка старого кэша...\n\n"
+    cleanup_old_cache()
+    
     yield "data: Инициализация браузера...\n\n"
     
     artist_slug = artist_url.strip("/").split("/")[-1]
@@ -35,7 +57,7 @@ def download_artist_pipeline(artist_url, pages=3, album_url=None, album_name=Non
     if not os.path.exists(save_dir):
         os.makedirs(save_dir)
         
-    yield f"data: Создана папка {save_dir}\n\n"
+    yield f"data: Создана временная папка {save_dir}\n\n"
     
     track_to_album = {}
     
@@ -279,7 +301,10 @@ def download_artist_pipeline(artist_url, pages=3, album_url=None, album_name=Non
             for f in f_names:
                 zf.write(os.path.join(root, f), os.path.relpath(os.path.join(root, f), save_dir))
                 
-    yield f"data: Архив готов!\n\n"
+    # Удаляем временную папку с сырыми MP3, так как они уже в архиве
+    shutil.rmtree(save_dir, ignore_errors=True)
+                
+    yield f"data: Архив готов! Временные файлы удалены.\n\n"
     yield f"data: DONE|/static/{zip_name}\n\n"
 
 def search_artist_api(query):
