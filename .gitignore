@@ -25,6 +25,7 @@ venv/
 ENV/
 
 # Project Specific
+.env
 Downloads_*/
 static/*.zip
 !static/style.css

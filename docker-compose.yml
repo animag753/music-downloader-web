@@ -1,15 +1,56 @@
-version: '3.8'
-
 services:
-  music-scraper:
-    build: .
+  postgres:
+    image: postgres:16-alpine
+    container_name: music-postgres
+    env_file:
+      - .env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: music-redis
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: music-downloader:latest
     container_name: music-scraper-app
+    env_file:
+      - .env
     ports:
       - "5000:5000"
     volumes:
-      # Mount the static folder so the downloaded zip is accessible from host if needed
-      - ./static:/app/static
-    environment:
-      - FLASK_APP=app.py
-      - FLASK_ENV=development
+      - downloads_data:/app/static
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  downloads_data:

@@ -6,11 +6,95 @@ import urllib.request
 import urllib.parse
 import zipfile
 import shutil
+import socket
+import threading
 from mutagen.mp3 import MP3
 from mutagen.id3 import ID3, TIT2, TPE1, TALB
 from playwright.sync_api import sync_playwright
+import redis
 
 cancel_flags = {}
+
+
+def is_tcp_reachable(host: str, port: int, timeout: float = 0.5) -> bool:
+    """Bounded DNS + TCP check so unavailable Docker Compose hosts don't stall standalone runs."""
+    reachable = [False]
+
+    def _probe():
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                reachable[0] = True
+        except Exception:
+            reachable[0] = False
+
+    thread = threading.Thread(target=_probe, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    return reachable[0]
+
+
+def get_redis_client():
+    host = os.getenv("REDIS_HOST", "redis")
+    port = int(os.getenv("REDIS_PORT", "6379"))
+    if not is_tcp_reachable(host, port):
+        return None
+    try:
+        client = redis.Redis(
+            host=host,
+            port=port,
+            socket_connect_timeout=1,
+            socket_timeout=1,
+            decode_responses=True,
+        )
+        client.ping()
+        return client
+    except Exception:
+        return None
+
+
+def check_redis_status():
+    return "connected" if get_redis_client() is not None else "unavailable"
+
+
+def set_cancel_flag(task_id: str):
+    if not task_id:
+        return
+    cancel_flags[task_id] = True
+    client = get_redis_client()
+    if client is not None:
+        try:
+            client.set(f"cancel:{task_id}", "1", ex=3600)
+        except Exception:
+            pass
+
+
+def is_cancelled(task_id: str) -> bool:
+    if not task_id:
+        return False
+    if cancel_flags.get(task_id):
+        return True
+    client = get_redis_client()
+    if client is not None:
+        try:
+            return client.get(f"cancel:{task_id}") == "1"
+        except Exception:
+            pass
+    return False
+
+
+def _open_browser(p):
+    ws_endpoint = os.getenv("BROWSER_WS_ENDPOINT")
+    if ws_endpoint:
+        return p.chromium.connect(ws_endpoint)
+
+    cdp_url = os.getenv("BROWSER_CDP_URL")
+    if cdp_url:
+        try:
+            return p.chromium.connect_over_cdp(cdp_url)
+        except Exception:
+            pass
+
+    return p.chromium.launch(headless=True)
 
 def normalize_text(text):
     text = re.sub(r'\b(feat|ft|prod|remix|by)\b', '', text, flags=re.IGNORECASE)
@@ -62,7 +146,7 @@ def download_artist_pipeline(artist_url, pages=3, album_url=None, album_name=Non
     track_to_album = {}
     
     def handle_cancel():
-        if task_id and cancel_flags.get(task_id):
+        if task_id and is_cancelled(task_id):
             if os.path.exists(save_dir):
                 shutil.rmtree(save_dir, ignore_errors=True)
             if os.path.exists(zip_path):
@@ -71,7 +155,7 @@ def download_artist_pipeline(artist_url, pages=3, album_url=None, album_name=Non
         return False
     
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = _open_browser(p)
         context = browser.new_context(accept_downloads=True)
         page = context.new_page()
         
@@ -312,8 +396,18 @@ def download_artist_pipeline(artist_url, pages=3, album_url=None, album_name=Non
     yield f"data: DONE|/static/{zip_name}\n\n"
 
 def search_artist_api(query):
+    cache_key = f"search:{query.strip().lower()}"
+    client = get_redis_client()
+    if client is not None:
+        try:
+            cached = client.get(cache_key)
+            if cached:
+                return json.loads(cached)
+        except Exception:
+            pass
+
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = _open_browser(p)
         page = browser.new_page()
         try:
             # Правильный формат URL для поиска на сайте: /search/запрос
@@ -339,14 +433,30 @@ def search_artist_api(query):
                     if query.lower() in a['name'].lower() or similarity > 0.4:
                         seen.add(a['url'])
                         unique_artists.append(a)
+
+            if client is not None:
+                try:
+                    client.set(cache_key, json.dumps(unique_artists, ensure_ascii=False), ex=1800)
+                except Exception:
+                    pass
                     
             return unique_artists
         finally:
             browser.close()
 
 def get_artist_albums(artist_url):
+    cache_key = f"albums:{artist_url.strip()}"
+    client = get_redis_client()
+    if client is not None:
+        try:
+            cached = client.get(cache_key)
+            if cached:
+                return json.loads(cached)
+        except Exception:
+            pass
+
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = _open_browser(p)
         page = browser.new_page()
         try:
             albums_url = artist_url.rstrip("/") + "/albums"
@@ -363,6 +473,13 @@ def get_artist_albums(artist_url):
                     clean_title = title.replace("Слушать альбом ", "").strip()
                     albums.append({"name": clean_title, "url": "https://music.pesni.me" + href})
                     seen.add(href)
+
+            if client is not None:
+                try:
+                    client.set(cache_key, json.dumps(albums, ensure_ascii=False), ex=1800)
+                except Exception:
+                    pass
+
             return albums
         except Exception as e:
             return []

@@ -1,0 +1,15 @@
+.git
+.gitignore
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+ENV/
+Downloads_*/
+static/*.zip
+.env
+Dockerfile*
+compose.yaml
+docker-compose.yml
+README.md
