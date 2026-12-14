@@ -6,12 +6,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libpq5 gcc libc6-dev libpq-dev && \
     pip install --no-cache-dir -r requirements.txt && \
-    rm -f /usr/local/lib/python3.12/site-packages/playwright/driver/node
+    apt-get purge -y --auto-remove gcc libc6-dev libpq-dev && \
+    rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -u 1000 appuser && \
-    mkdir -p /app/static /app/templates && \
+    mkdir -p /app/static/downloads /app/templates && \
     chown -R appuser:appuser /app
 
 COPY --chown=appuser:appuser . .
@@ -20,4 +22,4 @@ USER appuser
 
 EXPOSE 5000
 
-CMD ["python", "-u", "app.py"]
+CMD ["sh", "-c", "exec gunicorn --preload -w 2 --threads 4 -b 0.0.0.0:${PORT:-5000} --access-logfile - --error-logfile - app:app"]

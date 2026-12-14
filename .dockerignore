@@ -8,6 +8,7 @@ venv/
 ENV/
 Downloads_*/
 static/*.zip
+static/downloads/
 .env
 Dockerfile*
 compose.yaml

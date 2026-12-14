@@ -17,6 +17,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let currentArtistUrl = "";
 
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     searchBtn.addEventListener('click', performSearch);
     searchInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') performSearch();
@@ -47,8 +56,10 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
             const data = await res.json();
-            
-            if (data.length === 0) {
+
+            if (!res.ok || data.error) {
+                searchResults.innerHTML = `<div class="artist-card" style="color:red">${escapeHtml(data.error || 'Ошибка сервера')}</div>`;
+            } else if (!Array.isArray(data) || data.length === 0) {
                 searchResults.innerHTML = '<div class="artist-card">Ничего не найдено</div>';
             } else {
                 data.forEach(artist => {
@@ -56,9 +67,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     card.className = 'artist-card';
                     card.innerHTML = `
                         <div class="artist-info">
-                            <h3>${artist.name}</h3>
+                            <h3>${escapeHtml(artist.name)}</h3>
                         </div>
-                        <button class="select-btn" data-url="${artist.url}">Выбрать</button>
+                        <button class="select-btn" data-url="${escapeHtml(artist.url)}">Выбрать</button>
                     `;
                     searchResults.appendChild(card);
                 });
@@ -90,14 +101,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const albums = await res.json();
             
             albumsGrid.innerHTML = '';
-            
-            if (albums.length === 0) {
+
+            if (!res.ok || albums.error) {
+                albumsGrid.innerHTML = `<div style="grid-column: span 2; color:red">${escapeHtml(albums.error || 'Ошибка загрузки альбомов')}</div>`;
+            } else if (!Array.isArray(albums) || albums.length === 0) {
                 albumsGrid.innerHTML = '<div style="grid-column: span 2; text-align: center; color: var(--text-muted);">Альбомы не найдены. Вы можете скачать все треки.</div>';
             } else {
                 albums.forEach(album => {
                     const card = document.createElement('div');
                     card.className = 'album-card';
-                    card.innerHTML = `<div class="album-name">${album.name}</div>`;
+                    card.innerHTML = `<div class="album-name">${escapeHtml(album.name)}</div>`;
                     card.addEventListener('click', () => {
                         startDownload(artistUrl, album.url, album.name);
                     });
@@ -169,7 +182,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 consoleOutput.innerHTML += `<div style="color: #ef4444; font-weight: bold;">[ОТМЕНА] Скачивание прервано. Скачанные файлы удалены.</div>`;
                 consoleOutput.scrollTop = consoleOutput.scrollHeight;
             } else {
-                consoleOutput.innerHTML += `<div>> ${text}</div>`;
+                const line = document.createElement('div');
+                line.textContent = `> ${text}`;
+                consoleOutput.appendChild(line);
                 consoleOutput.scrollTop = consoleOutput.scrollHeight;
             }
         };

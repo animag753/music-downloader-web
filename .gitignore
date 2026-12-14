@@ -28,6 +28,7 @@ ENV/
 .env
 Downloads_*/
 static/*.zip
+static/downloads/
 !static/style.css
 !static/app.js
 
